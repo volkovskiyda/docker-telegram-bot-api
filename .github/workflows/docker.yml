@@ -9,6 +9,10 @@ on:
   push:
     branches: [ "main" ]
 
+permissions:
+  contents: write
+  packages: write
+
 env:
   owner: ${{ github.repository_owner }}
   repository: ${{ github.repository_owner }}/telegram-bot-api
@@ -19,109 +23,80 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       date: ${{ steps.date.outputs.date }}
+      ghcr: ${{ steps.ghcr.outputs.ghcr }}
     steps:
       - name: Current date
         id: date
         run: echo "date=$(date +'%Y-%m-%d')" >> $GITHUB_OUTPUT
+      - name: Set ghcr variable
+        id: ghcr
+        run: echo "ghcr=${{ env.registry }}/${{ env.repository }}" >> $GITHUB_OUTPUT
 
   build-and-push-amd:
     runs-on: ubuntu-24.04
     needs: prepare
-    permissions:
-      contents: write
-      packages: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v2
-
-      - name: Login to DockerHub
-        uses: docker/login-action@v2
-        with:
-          username: ${{ env.owner }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Login to GitHub Container registry
-        uses: docker/login-action@v2
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           registry: ${{ env.registry }}
           username: ${{ env.owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push image (AMD)
-        uses: docker/build-push-action@v3
+      - uses: docker/build-push-action@v5
         with:
           platforms: linux/amd64
           push: true
+          provenance: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          tags: |
-            ${{ env.repository }}:${{ needs.prepare.outputs.date }}-amd
-            ${{ env.registry }}/${{ env.repository }}:${{ needs.prepare.outputs.date }}-amd
+          tags: ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }}-amd
 
   build-and-push-arm:
     runs-on: ubuntu-24.04-arm
     needs: prepare
-    permissions:
-      contents: write
-      packages: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v2
-
-      - name: Login to DockerHub
-        uses: docker/login-action@v2
-        with:
-          username: ${{ env.owner }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Login to GitHub Container registry
-        uses: docker/login-action@v2
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           registry: ${{ env.registry }}
           username: ${{ env.owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push image (ARM)
-        uses: docker/build-push-action@v3
+      - uses: docker/build-push-action@v5
         with:
           platforms: linux/arm64
           push: true
+          provenance: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          tags: |
-            ${{ env.repository }}:${{ needs.prepare.outputs.date }}-arm
-            ${{ env.registry }}/${{ env.repository }}:${{ needs.prepare.outputs.date }}-arm
+          tags: ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }}-arm
 
   manifest:
-    needs: [build-and-push-amd, build-and-push-arm, prepare]
     runs-on: ubuntu-latest
+    needs: [build-and-push-amd, build-and-push-arm, prepare]
     steps:
-      - name: Login to GitHub Container registry
-        uses: docker/login-action@v2
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ env.owner }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/login-action@v3
         with:
           registry: ${{ env.registry }}
           username: ${{ env.owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Create and push multi-arch manifest
         run: |
           docker buildx imagetools create \
-            -t ${{ env.repository }}:${{ needs.prepare.outputs.date }} \
-            -t ${{ env.repository }}:latest \
-            -t ${{ env.registry }}/${{ env.repository }}:${{ needs.prepare.outputs.date }} \
-            -t ${{ env.registry }}/${{ env.repository }}:latest \
-            ${{ env.repository }}:${{ needs.prepare.outputs.date }}-amd \
-            ${{ env.repository }}:${{ needs.prepare.outputs.date }}-arm
+            -t ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }} \
+            -t ${{ needs.prepare.outputs.ghcr }}:latest \
+            ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }}-amd \
+            ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }}-arm
 
   release:
-    needs: [manifest, prepare]
     runs-on: ubuntu-latest
+    needs: [manifest, prepare]
     steps:
       - name: Release
         uses: softprops/action-gh-release@v0.1.14
