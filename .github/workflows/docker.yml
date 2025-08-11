@@ -48,8 +48,6 @@ jobs:
           platforms: linux/amd64
           push: true
           provenance: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
           tags: ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }}-amd
 
   build-and-push-arm:
@@ -68,8 +66,6 @@ jobs:
           platforms: linux/arm64
           push: true
           provenance: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
           tags: ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }}-arm
 
   manifest:
