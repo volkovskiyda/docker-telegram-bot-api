@@ -85,6 +85,8 @@ jobs:
       - name: Create and push multi-arch manifest
         run: |
           docker buildx imagetools create \
+            -t ${{ env.repository }}:${{ needs.prepare.outputs.date }} \
+            -t ${{ env.repository }}:latest \
             -t ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }} \
             -t ${{ needs.prepare.outputs.ghcr }}:latest \
             ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }}-amd \
