@@ -43,12 +43,18 @@ jobs:
           registry: ${{ env.registry }}
           username: ${{ env.owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ env.owner }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: docker/build-push-action@v5
         with:
           platforms: linux/amd64
           push: true
           provenance: false
-          tags: ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }}-amd
+          tags: |
+            ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }}-amd
+            ${{ env.repository }}:${{ needs.prepare.outputs.date }}-amd
 
   build-and-push-arm:
     runs-on: ubuntu-24.04-arm
@@ -61,12 +67,18 @@ jobs:
           registry: ${{ env.registry }}
           username: ${{ env.owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ env.owner }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: docker/build-push-action@v5
         with:
           platforms: linux/arm64
           push: true
           provenance: false
-          tags: ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }}-arm
+          tags: |
+            ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }}-arm
+            ${{ env.repository }}:${{ needs.prepare.outputs.date }}-arm
 
   manifest:
     runs-on: ubuntu-latest
@@ -82,15 +94,20 @@ jobs:
           registry: ${{ env.registry }}
           username: ${{ env.owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Create and push multi-arch manifest
+      - name: Create and push GHCR multi-arch manifest
         run: |
           docker buildx imagetools create \
-            -t ${{ env.repository }}:${{ needs.prepare.outputs.date }} \
-            -t ${{ env.repository }}:latest \
             -t ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }} \
             -t ${{ needs.prepare.outputs.ghcr }}:latest \
             ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }}-amd \
             ${{ needs.prepare.outputs.ghcr }}:${{ needs.prepare.outputs.date }}-arm
+      - name: Create and push Docker Hub multi-arch manifest
+        run: |
+          docker buildx imagetools create \
+            -t ${{ env.repository }}:${{ needs.prepare.outputs.date }} \
+            -t ${{ env.repository }}:latest \
+            ${{ env.repository }}:${{ needs.prepare.outputs.date }}-amd \
+            ${{ env.repository }}:${{ needs.prepare.outputs.date }}-arm
 
   release:
     runs-on: ubuntu-latest
